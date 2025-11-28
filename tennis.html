@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>テニスゲーム</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: #1a1a1a;
+            font-family: 'Courier New', monospace;
+            flex-direction: column;
+        }
+
+        #gameCanvas {
+            border: 2px solid #fff;
+            background: #000;
+        }
+
+        .info {
+            color: #fff;
+            margin-top: 20px;
+            text-align: center;
+        }
+
+        .controls {
+            color: #aaa;
+            margin-top: 10px;
+            font-size: 14px;
+        }
+
+        .score {
+            font-size: 24px;
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="score" id="score">プレイヤー: 0 | CPU: 0</div>
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+    <div class="info">
+        <div class="controls">操作: W/S キー または ↑/↓ キー</div>
+        <div class="controls">スペースキーでスタート/一時停止</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('score');
+
+        // ゲーム状態
+        let gameRunning = false;
+        let playerScore = 0;
+        let cpuScore = 0;
+
+        // パドル
+        const paddleWidth = 10;
+        const paddleHeight = 100;
+        const paddleSpeed = 6;
+
+        const player = {
+            x: 20,
+            y: canvas.height / 2 - paddleHeight / 2,
+            width: paddleWidth,
+            height: paddleHeight,
+            dy: 0
+        };
+
+        const cpu = {
+            x: canvas.width - 20 - paddleWidth,
+            y: canvas.height / 2 - paddleHeight / 2,
+            width: paddleWidth,
+            height: paddleHeight,
+            speed: 4
+        };
+
+        // ボール
+        const ball = {
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            radius: 8,
+            speed: 5,
+            dx: 5,
+            dy: 5
+        };
+
+        // キーボード入力
+        const keys = {};
+
+        document.addEventListener('keydown', (e) => {
+            keys[e.key] = true;
+            if (e.key === ' ') {
+                e.preventDefault();
+                gameRunning = !gameRunning;
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            keys[e.key] = false;
+        });
+
+        // パドルを描画
+        function drawPaddle(paddle) {
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(paddle.x, paddle.y, paddle.width, paddle.height);
+        }
+
+        // ボールを描画
+        function drawBall() {
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+            ctx.fillStyle = '#fff';
+            ctx.fill();
+            ctx.closePath();
+        }
+
+        // センターラインを描画
+        function drawCenterLine() {
+            ctx.strokeStyle = '#444';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([10, 10]);
+            ctx.beginPath();
+            ctx.moveTo(canvas.width / 2, 0);
+            ctx.lineTo(canvas.width / 2, canvas.height);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        // プレイヤーパドルを更新
+        function updatePlayer() {
+            if (keys['w'] || keys['W'] || keys['ArrowUp']) {
+                player.dy = -paddleSpeed;
+            } else if (keys['s'] || keys['S'] || keys['ArrowDown']) {
+                player.dy = paddleSpeed;
+            } else {
+                player.dy = 0;
+            }
+
+            player.y += player.dy;
+
+            // 画面外に出ないように
+            if (player.y < 0) player.y = 0;
+            if (player.y + player.height > canvas.height) {
+                player.y = canvas.height - player.height;
+            }
+        }
+
+        // CPUパドルを更新（AIの動き）
+        function updateCPU() {
+            const paddleCenter = cpu.y + cpu.height / 2;
+
+            if (ball.x > canvas.width / 2) {
+                if (paddleCenter < ball.y - 35) {
+                    cpu.y += cpu.speed;
+                } else if (paddleCenter > ball.y + 35) {
+                    cpu.y -= cpu.speed;
+                }
+            }
+
+            // 画面外に出ないように
+            if (cpu.y < 0) cpu.y = 0;
+            if (cpu.y + cpu.height > canvas.height) {
+                cpu.y = canvas.height - cpu.height;
+            }
+        }
+
+        // ボールを更新
+        function updateBall() {
+            ball.x += ball.dx;
+            ball.y += ball.dy;
+
+            // 上下の壁との衝突
+            if (ball.y - ball.radius < 0 || ball.y + ball.radius > canvas.height) {
+                ball.dy *= -1;
+            }
+
+            // プレイヤーパドルとの衝突
+            if (ball.x - ball.radius < player.x + player.width &&
+                ball.y > player.y &&
+                ball.y < player.y + player.height &&
+                ball.dx < 0) {
+                ball.dx *= -1;
+                const hitPos = (ball.y - (player.y + player.height / 2)) / (player.height / 2);
+                ball.dy = hitPos * ball.speed;
+            }
+
+            // CPUパドルとの衝突
+            if (ball.x + ball.radius > cpu.x &&
+                ball.y > cpu.y &&
+                ball.y < cpu.y + cpu.height &&
+                ball.dx > 0) {
+                ball.dx *= -1;
+                const hitPos = (ball.y - (cpu.y + cpu.height / 2)) / (cpu.height / 2);
+                ball.dy = hitPos * ball.speed;
+            }
+
+            // 得点判定
+            if (ball.x - ball.radius < 0) {
+                cpuScore++;
+                resetBall();
+            } else if (ball.x + ball.radius > canvas.width) {
+                playerScore++;
+                resetBall();
+            }
+
+            updateScore();
+        }
+
+        // ボールをリセット
+        function resetBall() {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height / 2;
+            ball.dx = (Math.random() > 0.5 ? 1 : -1) * ball.speed;
+            ball.dy = (Math.random() - 0.5) * ball.speed;
+            gameRunning = false;
+        }
+
+        // スコアを更新
+        function updateScore() {
+            scoreDisplay.textContent = `プレイヤー: ${playerScore} | CPU: ${cpuScore}`;
+        }
+
+        // ゲームループ
+        function gameLoop() {
+            // 画面をクリア
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // センターラインを描画
+            drawCenterLine();
+
+            // パドルとボールを描画
+            drawPaddle(player);
+            drawPaddle(cpu);
+            drawBall();
+
+            if (gameRunning) {
+                updatePlayer();
+                updateCPU();
+                updateBall();
+            } else {
+                // 一時停止中のメッセージ
+                ctx.fillStyle = '#fff';
+                ctx.font = '24px Courier New';
+                ctx.textAlign = 'center';
+                ctx.fillText('スペースキーでスタート', canvas.width / 2, canvas.height / 2 - 50);
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ゲーム開始
+        gameLoop();
+    </script>
+</body>
+</html>
